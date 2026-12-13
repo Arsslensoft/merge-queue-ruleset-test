@@ -1,0 +1,26 @@
+name: Bot PR
+# A pull request authored and pushed by github-actions[bot], with auto-merge on, as a bot like Renovate opens one
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+  pull-requests: write
+jobs:
+  open:
+    runs-on: ubuntu-24.04
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN: ${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          branch="bot/test-${RUN}"
+          sha="$(gh api "repos/${REPO}/git/ref/heads/main" -q .object.sha)"
+          gh api "repos/${REPO}/git/refs" -f ref="refs/heads/${branch}" -f sha="${sha}" > /dev/null
+          old="$(gh api "repos/${REPO}/contents/test.txt?ref=${branch}" -q .sha)"
+          gh api -X PUT "repos/${REPO}/contents/test.txt" -f message="chore(deps): a bot's change ${RUN}" \
+            -f content="$(printf 'bot %s\n' "${RUN}" | base64 -w0)" -f sha="${old}" -f branch="${branch}" > /dev/null
+          url="$(gh pr create -R "${REPO}" --base main --head "${branch}" --title "chore(deps): a bot's change ${RUN}" --body "Test of a bot-authored pull request.")"
+          gh pr merge --auto --squash "${url}"
+          echo "${url}"
